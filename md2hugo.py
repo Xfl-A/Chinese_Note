@@ -272,7 +272,11 @@ def build_tree(root: Path, site_title: str) -> tuple[Node, list[str]]:
                 candidates.append(candidate)
         return candidates
 
-    def build(directory: Path, rel_dir: str, is_root: bool) -> Node:
+    def build(directory: Path, rel_dir: str, is_root: bool) -> Optional[Node]:
+        if not is_root and directory.name.lower() == "assets":
+            # assets 文件夹只作为附件保留（复制到 static/media），
+            # 不生成章节页、不生成 _index.md，里面的东西保持原样。
+            return None
         files = visible_files(directory)
         index_candidates = find_index_candidates(directory, is_root)
         index_path = index_candidates[0] if index_candidates else None
@@ -295,7 +299,8 @@ def build_tree(root: Path, site_title: str) -> tuple[Node, list[str]]:
         # 先处理子目录：子目录会把同名的 xxx.md 标记为已消费。
         for subdir in visible_dirs(directory):
             child = build(subdir, join_rel(rel_dir, subdir.name), False)
-            node.children.append(child)
+            if child is not None:
+                node.children.append(child)
 
         # 再处理普通 Markdown 文件。
         for file_path in files:
@@ -1660,7 +1665,6 @@ title = @TITLE@
 languageCode = "zh-cn"
 defaultContentLanguage = "zh-cn"
 hasCJKLanguage = true
-relativeURLs = true
 disablePathToLower = true
 enableRobotsTXT = true
 disableKinds = ["taxonomy", "term"]

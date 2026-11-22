@@ -1,6 +1,6 @@
 ---
 title: "记叙现代文"
-weight: 60
+weight: 50
 url: "/记叙现代文/"
 ---
 

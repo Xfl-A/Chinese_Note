@@ -1,6 +1,6 @@
 ---
 title: "文言文"
-weight: 30
+weight: 20
 url: "/文言文/"
 ---
 

@@ -3,7 +3,6 @@ title = "高中语文"
 languageCode = "zh-cn"
 defaultContentLanguage = "zh-cn"
 hasCJKLanguage = true
-relativeURLs = true
 disablePathToLower = true
 enableRobotsTXT = true
 disableKinds = ["taxonomy", "term"]
