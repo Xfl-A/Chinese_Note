@@ -937,12 +937,12 @@ window.MathJax = {
 SIDEBAR_PARTIAL = """<aside class="sidebar" id="sidebar" aria-label="文档导航">
   <div class="sidebar-inner">
     <div class="sidebar-head">
-      <a class="site-title" href="{{ "/" | relURL }}">{{ .Site.Title }}</a>
+      <a class="site-title" href="{{ .Site.Home.Permalink }}">{{ .Site.Title }}</a>
       <button class="icon-button sidebar-close" id="sidebar-close" type="button" aria-label="收起侧边栏">×</button>
     </div>
     <div class="sidebar-scroll">
       <nav class="nav">
-        <a class="nav-link nav-home{{ if .IsHome }} active{{ end }}" href="{{ "/" | relURL }}"{{ if .IsHome }} aria-current="page"{{ end }}>首页</a>
+        <a class="nav-link nav-home{{ if .IsHome }} active{{ end }}" href="{{ .Site.BaseURL }}"{{ if .IsHome }} aria-current="page"{{ end }}>首页</a>
         {{ partial "nav-tree.html" (dict "pages" .Site.Home.Pages "current" .) }}
       </nav>
     </div>
@@ -1016,7 +1016,7 @@ SUBDOCS_PARTIAL = """{{- $children := .Pages -}}
 """
 
 FOOTER_PARTIAL = """<footer class="site-footer">
-  <p>由 Markdown 转换生成 · <a href="{{ "/" | relURL }}">{{ .Site.Title }}</a></p>
+  <p>由 Markdown 转换生成 · <a href="{{ .Site.Home.Permalink }}">{{ .Site.Title }}</a></p>
 </footer>
 """
 
