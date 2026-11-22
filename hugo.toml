@@ -1,0 +1,34 @@
+baseURL = "http://localhost:1313/"
+title = "高中语文"
+languageCode = "zh-cn"
+defaultContentLanguage = "zh-cn"
+hasCJKLanguage = true
+relativeURLs = true
+disablePathToLower = true
+enableRobotsTXT = true
+disableKinds = ["taxonomy", "term"]
+
+[params]
+  description = "由 Markdown 文档转换生成的 Hugo 站点"
+
+[markup]
+  [markup.goldmark]
+    [markup.goldmark.renderer]
+      unsafe = true
+    [markup.goldmark.parser.attribute]
+      block = true
+      title = true
+    [markup.goldmark.extensions]
+      table = true
+      strikethrough = true
+      taskList = true
+      footnote = true
+      definitionList = true
+      linkify = true
+    [markup.goldmark.extensions.passthrough]
+      enable = true
+      [markup.goldmark.extensions.passthrough.delimiters]
+        block = [['\[', '\]'], ['$$', '$$']]
+        inline = [['\(', '\)'], ['$', '$']]
+    [markup.highlight]
+      noClasses = true

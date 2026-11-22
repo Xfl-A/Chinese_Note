@@ -1,0 +1,12 @@
+<header class="topbar">
+  <button class="icon-button" id="sidebar-toggle" type="button" aria-label="展开或收起侧边栏" aria-controls="sidebar" aria-expanded="true">
+    <span class="menu-icon" aria-hidden="true"></span>
+  </button>
+  <nav class="breadcrumbs" aria-label="面包屑">
+    {{- range .Ancestors.Reverse -}}
+      <a href="{{ .RelPermalink }}">{{ .Title }}</a>
+      <span class="sep" aria-hidden="true">/</span>
+    {{- end -}}
+    <span class="current">{{ .Title }}</span>
+  </nav>
+</header>

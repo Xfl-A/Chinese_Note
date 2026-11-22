@@ -1,0 +1,30 @@
+{{- $pages := .pages -}}
+{{- $current := .current -}}
+{{- if $pages -}}
+<ul class="nav-list">
+  {{- range $pages -}}
+    {{- $hasChildren := gt (len .Pages) 0 -}}
+    {{- $isCurrent := eq .RelPermalink $current.RelPermalink -}}
+    {{- $isAncestor := and (ne .RelPermalink $current.RelPermalink) (hasPrefix $current.RelPermalink .RelPermalink) -}}
+    {{- $isOpen := or $isCurrent $isAncestor -}}
+    {{- $id := substr (md5 .RelPermalink) 0 10 -}}
+    <li class="nav-item{{ if $hasChildren }} has-children{{ end }}">
+      <div class="nav-row">
+        {{- if $hasChildren -}}
+        <button class="nav-toggle" type="button" aria-expanded="{{ if $isOpen }}true{{ else }}false{{ end }}" aria-controls="nav-children-{{ $id }}" aria-label="展开或收起 {{ .Title }}">
+          <span class="chevron" aria-hidden="true"></span>
+        </button>
+        {{- else -}}
+        <span class="nav-toggle-spacer" aria-hidden="true"></span>
+        {{- end -}}
+        <a class="nav-link{{ if $isCurrent }} active{{ end }}" href="{{ .RelPermalink }}"{{ if $isCurrent }} aria-current="page"{{ end }}>{{ .Title }}</a>
+      </div>
+      {{- if $hasChildren -}}
+      <div class="nav-children" id="nav-children-{{ $id }}"{{ if not $isOpen }} hidden{{ end }}>
+        {{ partial "nav-tree.html" (dict "pages" .Pages "current" $current) }}
+      </div>
+      {{- end -}}
+    </li>
+  {{- end -}}
+</ul>
+{{- end -}}

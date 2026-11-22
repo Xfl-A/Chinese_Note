@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  {{ partial "head.html" . }}
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <div class="layout">
+    {{ partial "sidebar.html" . }}
+    <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+    <main class="main" id="main-content">
+      {{ partial "topbar.html" . }}
+      <div class="content-wrap">
+        {{ block "main" . }}{{ end }}
+        {{ partial "footer.html" . }}
+      </div>
+    </main>
+  </div>
+  <script src="{{ "md2hugo/site.js" | relURL }}"></script>
+</body>
+</html>

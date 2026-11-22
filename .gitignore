@@ -1,0 +1,14 @@
+# Hugo build output
+/public/
+/resources/
+.hugo_build.lock
+# Python
+__pycache__/
+*.pyc
+# Test output
+/test/output*/
+/test/assets_case.zip
+# OS
+.DS_Store
+Thumbs.db
+高中语文.md.zip

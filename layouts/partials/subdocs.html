@@ -1,0 +1,11 @@
+{{- $children := .Pages -}}
+{{- if gt (len $children) 0 -}}
+<section class="subdocs">
+  <h1 class="subdocs-title">子文档</h1>
+  <ul class="subdocs-list">
+    {{- range $children -}}
+    <li><a href="{{ .RelPermalink }}">{{ .Title }}</a></li>
+    {{- end -}}
+  </ul>
+</section>
+{{- end -}}
