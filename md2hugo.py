@@ -9,11 +9,13 @@ md2hugo.py — 将 Markdown 文件夹压缩包转换为 Hugo 站点。
   * 同名的 xxx.md 与 xxx/ 会合并成一个章节页。
   * 只有文件夹、没有索引 Markdown 时，自动生成章节页。
   * 侧边栏是递归树，可逐级展开/收起，也可整体收起。
+  * 正文标题可逐个折叠，默认启用，可用 --no-collapse-headings 关闭。
   * 自动改写 .md 内部链接、思源块 ID 锚点和图片等资源路径。
 
 用法：
   python md2hugo.py markdown.zip
   python md2hugo.py markdown.zip --output site
+  python md2hugo.py markdown.zip --no-collapse-headings
   python md2hugo.py --help
 """
 
@@ -726,6 +728,16 @@ def write_readme(output: Path, title: str) -> None:
 python md2hugo.py path/to/markdown.zip
 ```
 
+## 标题折叠
+
+生成的站点默认启用标题折叠：正文中每个 Markdown 标题左侧会出现箭头按钮，点击可折叠该标题下的内容。
+
+如果不需要折叠，生成时加上：
+
+```bash
+python md2hugo.py path/to/markdown.zip --no-collapse-headings
+```
+
 ## 进入站点时的第一页面
 
 脚本默认会询问第一层页面名称（例如 `测试二.md`）。也可以直接指定：
@@ -900,7 +912,7 @@ BASE_TEMPLATE = """<!doctype html>
 <head>
   {{ partial "head.html" . }}
 </head>
-<body>
+<body{{ if .Site.Params.collapse_headings }} class="collapse-headings"{{ end }}>
   <a class="skip-link" href="#main-content">跳到正文</a>
   <div class="layout">
     {{ partial "sidebar.html" . }}
@@ -1055,9 +1067,13 @@ def write_site_files(
     no_workflow: bool,
     no_readme: bool,
     home_node: Optional[Node],
+    collapse_headings: bool,
 ) -> None:
     output.mkdir(parents=True, exist_ok=True)
-    write_text(output / "hugo.toml", hugo_config(title, base_url))
+    write_text(
+        output / "hugo.toml",
+        hugo_config(title, base_url, collapse_headings),
+    )
     write_text(output / "layouts" / "_default" / "baseof.html", BASE_TEMPLATE)
     write_text(output / "layouts" / "_default" / "single.html", PAGE_TEMPLATE)
     write_text(output / "layouts" / "_default" / "list.html", PAGE_TEMPLATE)
@@ -1218,6 +1234,7 @@ body.sidebar-collapsed .sidebar {
 .icon-button:hover { background: var(--hover); }
 .icon-button:focus-visible,
 .nav-toggle:focus-visible,
+.heading-toggle:focus-visible,
 .nav-link:focus-visible,
 a:focus-visible {
   outline: 2px solid var(--accent);
@@ -1371,6 +1388,29 @@ a:focus-visible {
   line-height: 1.3;
   scroll-margin-top: calc(var(--topbar-height) + 16px);
 }
+.heading-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: -20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  vertical-align: middle;
+  opacity: 0.55;
+}
+.heading-toggle:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.heading-toggle[aria-expanded="false"] { opacity: 1; }
+.heading-toggle[aria-expanded="true"] .chevron { transform: rotate(90deg); }
+.content .heading-collapsed { display: none !important; }
 .content h1 { font-size: 2em; }
 .content h2 { font-size: 1.5em; }
 .content h3 { font-size: 1.25em; }
@@ -1544,13 +1584,14 @@ a:focus-visible {
 @media print {
   body { overflow: visible; }
   .layout { display: block; height: auto; }
-  .sidebar, .topbar, .site-footer { display: none; }
+  .sidebar, .topbar, .site-footer, .heading-toggle { display: none; }
   .main { height: auto; overflow: visible; }
   .content-wrap { max-width: none; padding: 0; }
+  .content .heading-collapsed { display: revert !important; }
 }
 """
 
-SITE_JS = """(function () {
+SITE_JS = r"""(function () {
   'use strict';
 
   var body = document.body;
@@ -1642,6 +1683,158 @@ SITE_JS = """(function () {
     wrapper.appendChild(table);
   });
 
+  function decodeHash(value) {
+    try {
+      return decodeURIComponent(value);
+    } catch (error) {
+      return value;
+    }
+  }
+
+  // 每个标题的折叠范围：从该标题之后，到下一个同级或更高级标题之前。
+  function initHeadingCollapse(content) {
+    var headings = Array.prototype.filter.call(
+      content.querySelectorAll('h1, h2, h3, h4, h5, h6'),
+      function (heading) {
+        return (
+          !heading.classList.contains('subdocs-title') &&
+          !heading.closest('.subdocs') &&
+          !heading.closest('summary')
+        );
+      }
+    );
+    if (!headings.length) return;
+
+    var states = new Map();
+    var sections = new Map();
+    var labels = new Map();
+
+    function headingLevel(heading) {
+      return Number(heading.tagName.charAt(1));
+    }
+
+    function sectionNodes(heading) {
+      var cached = sections.get(heading);
+      if (cached) return cached;
+      var level = headingLevel(heading);
+      var nodes = [];
+      var node = heading.nextElementSibling;
+      while (node) {
+        if (/^H[1-6]$/.test(node.tagName) && headingLevel(node) <= level) {
+          break;
+        }
+        nodes.push(node);
+        node = node.nextElementSibling;
+      }
+      sections.set(heading, nodes);
+      return nodes;
+    }
+
+    var managed = [];
+    headings.forEach(function (heading) {
+      sectionNodes(heading).forEach(function (node) {
+        managed.push(node);
+      });
+    });
+
+    function headingLabel(heading) {
+      var clone = heading.cloneNode(true);
+      var button = clone.querySelector('.heading-toggle');
+      if (button) button.parentNode.removeChild(button);
+      return (clone.textContent || '').replace(/\s+/g, ' ').trim() || '标题';
+    }
+
+    function applyStates() {
+      managed.forEach(function (node) {
+        node.classList.remove('heading-collapsed');
+      });
+      headings.forEach(function (heading) {
+        var collapsed = states.get(heading) === true;
+        var button = heading.querySelector('.heading-toggle');
+        if (button) {
+          button.setAttribute('aria-expanded', String(!collapsed));
+          button.setAttribute(
+            'aria-label',
+            (collapsed ? '展开' : '折叠') +
+              '“' +
+              labels.get(heading) +
+              '”下的内容'
+          );
+        }
+        if (collapsed) {
+          sectionNodes(heading).forEach(function (node) {
+            node.classList.add('heading-collapsed');
+          });
+        }
+      });
+    }
+
+    function reveal(id) {
+      if (!id) return;
+      var target = document.getElementById(id);
+      if (!target || !content.contains(target)) return;
+      var changed = false;
+      headings.forEach(function (heading) {
+        if (states.get(heading) !== true) return;
+        var containsTarget = sectionNodes(heading).some(function (node) {
+          return node === target || node.contains(target);
+        });
+        if (heading === target || containsTarget) {
+          states.set(heading, false);
+          changed = true;
+        }
+      });
+      if (changed) {
+        applyStates();
+        if (typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView();
+        }
+      }
+    }
+
+    function revealHash() {
+      if (location.hash.length > 1) {
+        reveal(decodeHash(location.hash.slice(1)));
+      }
+    }
+
+    headings.forEach(function (heading) {
+      if (!sectionNodes(heading).length) return;
+      var button = document.createElement('button');
+      button.className = 'heading-toggle';
+      button.type = 'button';
+      button.setAttribute('aria-expanded', 'true');
+      button.innerHTML = '<span class="chevron" aria-hidden="true"></span>';
+      button.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        states.set(heading, states.get(heading) !== true);
+        applyStates();
+      });
+      heading.insertBefore(button, heading.firstChild);
+      labels.set(heading, headingLabel(heading));
+    });
+
+    applyStates();
+
+    document.addEventListener('click', function (event) {
+      var link = event.target.closest
+        ? event.target.closest('a[href^="#"]')
+        : null;
+      if (!link) return;
+      var href = link.getAttribute('href');
+      if (!href || href.length < 2) return;
+      reveal(decodeHash(href.slice(1)));
+    });
+    window.addEventListener('hashchange', revealHash);
+    revealHash();
+  }
+
+  if (body.classList.contains('collapse-headings')) {
+    var content = document.querySelector('.content');
+    if (content) initHeadingCollapse(content);
+  }
+
   function onViewportChange() {
     if (!isMobile()) {
       body.classList.remove('sidebar-open');
@@ -1671,6 +1864,7 @@ disableKinds = ["taxonomy", "term"]
 
 [params]
   description = @DESCRIPTION@
+  collapse_headings = @COLLAPSE_HEADINGS@
 
 [markup]
   [markup.goldmark]
@@ -1696,7 +1890,9 @@ disableKinds = ["taxonomy", "term"]
 """
 
 
-def hugo_config(title: str, base_url: str) -> str:
+def hugo_config(
+    title: str, base_url: str, collapse_headings: bool = True
+) -> str:
     return (
         HUGO_CONFIG_TEMPLATE.replace(
             "@BASE_URL@", json.dumps(base_url, ensure_ascii=False)
@@ -1705,6 +1901,10 @@ def hugo_config(title: str, base_url: str) -> str:
         .replace(
             "@DESCRIPTION@",
             json.dumps("由 Markdown 文档转换生成的 Hugo 站点", ensure_ascii=False),
+        )
+        .replace(
+            "@COLLAPSE_HEADINGS@",
+            "true" if collapse_headings else "false",
         )
     )
 
@@ -1770,6 +1970,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             "  python md2hugo.py markdown.zip\n"
             "  python md2hugo.py markdown.zip --home 测试二.md\n"
             "  python md2hugo.py markdown.zip --output site --no-prompt\n"
+            "  python md2hugo.py markdown.zip --no-collapse-headings\n"
         ),
     )
     parser.add_argument(
@@ -1800,6 +2001,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         "--no-prompt",
         action="store_true",
         help="不交互式询问首页，直接使用第一层第一个页面",
+    )
+    parser.add_argument(
+        "--no-collapse-headings",
+        dest="collapse_headings",
+        action="store_false",
+        default=True,
+        help="不启用正文标题折叠（默认启用）",
     )
     parser.add_argument(
         "--strip-root",
@@ -1864,6 +2072,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             args.no_workflow,
             args.no_readme,
             home_node,
+            args.collapse_headings,
         )
         write_content(tree, output, pages, assets, warnings)
         asset_count = copy_assets(root, output, warnings)

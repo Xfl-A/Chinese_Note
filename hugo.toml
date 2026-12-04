@@ -9,6 +9,7 @@ disableKinds = ["taxonomy", "term"]
 
 [params]
   description = "由 Markdown 文档转换生成的 Hugo 站点"
+  collapse_headings = true
 
 [markup]
   [markup.goldmark]

@@ -3,7 +3,7 @@
 <head>
   {{ partial "head.html" . }}
 </head>
-<body>
+<body{{ if .Site.Params.collapse_headings }} class="collapse-headings"{{ end }}>
   <a class="skip-link" href="#main-content">跳到正文</a>
   <div class="layout">
     {{ partial "sidebar.html" . }}
