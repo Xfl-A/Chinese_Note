@@ -560,6 +560,11 @@ a:focus-visible {
 .link-preview-body h6 { font-size: 1em; }
 .link-preview-body pre { max-width: 100%; }
 .link-preview-note { margin: 0; color: var(--muted); }
+.link-preview-pressing {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 .link-preview.is-touch {
   top: auto;
   right: 12px;
@@ -569,7 +574,9 @@ a:focus-visible {
   max-height: 60vh;
 }
 @media (hover: none) {
-  .content a { -webkit-touch-callout: none; }
+  .content a,
+  .content a * { -webkit-touch-callout: none; }
+  .content a { -webkit-tap-highlight-color: transparent; }
 }
 @media print {
   .link-preview { display: none !important; }

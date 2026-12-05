@@ -744,7 +744,7 @@ python md2hugo.py path/to/markdown.zip --no-collapse-headings
 正文中的站内链接支持预览：
 
 - 电脑端：鼠标悬停约 0.3 秒，显示目标页标题和对应内容。
-- 手机/平板：长按链接约 0.5 秒，显示底部预览面板。
+- 手机/平板：长按链接约 0.4 秒，显示底部预览面板（会替代浏览器原生长按菜单）。
 
 如果引用的是标题块，预览会显示该标题及其下的内容；如果引用的是内容块，只显示该块。
 
@@ -1689,6 +1689,11 @@ LINK_PREVIEW_CSS = """
 .link-preview-body h6 { font-size: 1em; }
 .link-preview-body pre { max-width: 100%; }
 .link-preview-note { margin: 0; color: var(--muted); }
+.link-preview-pressing {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 .link-preview.is-touch {
   top: auto;
   right: 12px;
@@ -1698,7 +1703,9 @@ LINK_PREVIEW_CSS = """
   max-height: 60vh;
 }
 @media (hover: none) {
-  .content a { -webkit-touch-callout: none; }
+  .content a,
+  .content a * { -webkit-touch-callout: none; }
+  .content a { -webkit-tap-highlight-color: transparent; }
 }
 @media print {
   .link-preview { display: none !important; }
@@ -1973,7 +1980,9 @@ LINK_PREVIEW_JS = r"""
 
   var HOVER_DELAY = 300;
   var CLOSE_DELAY = 200;
-  var LONG_PRESS_DELAY = 500;
+  var LONG_PRESS_DELAY = 400;
+  var DELINK_DELAY = 200;
+  var DELINK_RESTORE_DELAY = 1000;
   var MOVE_TOLERANCE = 10;
   var BLOCK_TAGS = {
     P: 1, LI: 1, BLOCKQUOTE: 1, PRE: 1, TABLE: 1,
@@ -1990,14 +1999,28 @@ LINK_PREVIEW_JS = r"""
   var showTimer = null;
   var closeTimer = null;
   var longPressTimer = null;
+  var pressLink = null;
+  var pressHref = '';
   var pressStartX = 0;
   var pressStartY = 0;
+  var delinkTimer = null;
+  var delinkRestoreTimer = null;
+  var delinkLink = null;
+  var delinkHref = '';
   var suppressClickLink = null;
-  var suppressClickUntil = 0;
   var lastTouchTime = 0;
 
   function isTouchPointer(event) {
-    return event.pointerType === 'touch' || event.pointerType === 'pen';
+    if (event.pointerType === 'touch' || event.pointerType === 'pen') return true;
+    if (event.sourceCapabilities && event.sourceCapabilities.firesTouchEvents) {
+      return true;
+    }
+    // 部分手机浏览器的“桌面模式”会把触摸上报成 mouse；
+    // 没有悬停能力的设备上按触摸处理，避免长按完全失效。
+    return (
+      navigator.maxTouchPoints > 0 &&
+      window.matchMedia('(hover: none)').matches
+    );
   }
 
   function closestLink(node) {
@@ -2017,15 +2040,16 @@ LINK_PREVIEW_JS = r"""
   }
 
   function isPreviewableLink(link) {
-    if (!link || !link.href) return false;
+    if (!link) return false;
     if (!link.closest || !link.closest('.content')) return false;
     if (link.closest('.link-preview')) return false;
     if (link.hasAttribute('download')) return false;
-    var raw = link.getAttribute('href') || '';
+    var raw = link.getAttribute('href');
+    if (!raw) raw = link.getAttribute('data-preview-href') || '';
     if (!raw || raw === '#') return false;
     var url;
     try {
-      url = new URL(link.href, location.href);
+      url = new URL(raw, location.href);
     } catch (error) {
       return false;
     }
@@ -2303,13 +2327,13 @@ LINK_PREVIEW_JS = r"""
     previewBody.appendChild(fragment);
   }
 
-  function openPreview(link, touch) {
+  function openPreview(link, touch, hrefOverride) {
     cancelShowTimer();
     cancelCloseTimer();
     ensurePreview();
     currentRequest += 1;
     var requestId = currentRequest;
-    var url = new URL(link.href, location.href);
+    var url = new URL(hrefOverride || link.href, location.href);
     var fetchUrl = url.href.split('#')[0];
     var hash = url.hash ? decodeHash(url.hash.slice(1)) : '';
     var linkText = (link.textContent || '').replace(/\s+/g, ' ').trim();
@@ -2370,59 +2394,145 @@ LINK_PREVIEW_JS = r"""
     candidate.addEventListener('mouseleave', onLinkLeave);
   }
 
+  function restoreDelink() {
+    if (delinkTimer) {
+      clearTimeout(delinkTimer);
+      delinkTimer = null;
+    }
+    if (delinkRestoreTimer) {
+      clearTimeout(delinkRestoreTimer);
+      delinkRestoreTimer = null;
+    }
+    if (delinkLink) {
+      if (delinkHref) delinkLink.setAttribute('href', delinkHref);
+      delinkLink.removeAttribute('data-preview-href');
+      delinkLink.classList.remove('link-preview-pressing');
+      delinkLink = null;
+      delinkHref = '';
+    }
+  }
+
   function clearLongPress() {
     if (longPressTimer) {
       clearTimeout(longPressTimer);
       longPressTimer = null;
+    }
+    pressLink = null;
+    restoreDelink();
+  }
+
+  function startLongPress(link, x, y) {
+    if (!link || !isPreviewableLink(link)) return;
+    // pointerdown 与 touchstart 会先后触发，同一次按压不要重置计时器。
+    if (longPressTimer && pressLink === link) return;
+    clearLongPress();
+    pressLink = link;
+    pressHref = link.href;
+    pressStartX = x;
+    pressStartY = y;
+    // 按住一小段时间后临时去掉 href，浏览器就不会再把它当链接
+    // 弹出原生长按菜单/链接气泡；松手或超时后恢复。
+    delinkTimer = setTimeout(function () {
+      delinkTimer = null;
+      if (!longPressTimer || pressLink !== link) return;
+      var href = link.getAttribute('href');
+      if (!href) return;
+      delinkHref = href;
+      delinkLink = link;
+      link.setAttribute('data-preview-href', pressHref);
+      link.removeAttribute('href');
+      link.classList.add('link-preview-pressing');
+      delinkRestoreTimer = setTimeout(restoreDelink, DELINK_RESTORE_DELAY);
+    }, DELINK_DELAY);
+    longPressTimer = setTimeout(function () {
+      longPressTimer = null;
+      if (document.visibilityState === 'hidden') return;
+      // 清掉原生长按产生的文本选择，避免系统选择手柄/气泡挡住预览。
+      if (window.getSelection) {
+        try {
+          window.getSelection().removeAllRanges();
+        } catch (error) {
+          /* ignore */
+        }
+      }
+      suppressClickLink = link;
+      openPreview(link, true, pressHref);
+    }, LONG_PRESS_DELAY);
+  }
+
+  function moveLongPress(x, y) {
+    if (!longPressTimer) return;
+    if (
+      Math.abs(x - pressStartX) > MOVE_TOLERANCE ||
+      Math.abs(y - pressStartY) > MOVE_TOLERANCE
+    ) {
+      clearLongPress();
     }
   }
 
   document.addEventListener('pointerdown', function (event) {
     if (!isTouchPointer(event)) return;
     lastTouchTime = Date.now();
-    var link = closestLink(event.target);
-    if (!link || !isPreviewableLink(link)) return;
+    suppressClickLink = null;
     if (event.button !== undefined && event.button !== 0) return;
     cancelShowTimer();
     cancelCloseTimer();
-    clearLongPress();
-    pressStartX = event.clientX;
-    pressStartY = event.clientY;
-    longPressTimer = setTimeout(function () {
-      longPressTimer = null;
-      suppressClickLink = link;
-      suppressClickUntil = Date.now() + 800;
-      openPreview(link, true);
-    }, LONG_PRESS_DELAY);
+    startLongPress(closestLink(event.target), event.clientX, event.clientY);
   }, { passive: true });
 
   document.addEventListener('pointermove', function (event) {
-    if (!longPressTimer) return;
-    if (
-      Math.abs(event.clientX - pressStartX) > MOVE_TOLERANCE ||
-      Math.abs(event.clientY - pressStartY) > MOVE_TOLERANCE
-    ) {
-      clearLongPress();
-    }
+    if (!isTouchPointer(event)) return;
+    moveLongPress(event.clientX, event.clientY);
   }, { passive: true });
 
-  document.addEventListener('pointerup', clearLongPress);
-  document.addEventListener('pointercancel', clearLongPress);
+  document.addEventListener('pointerup', function (event) {
+    if (!isTouchPointer(event)) return;
+    clearLongPress();
+  }, { passive: true });
+
+  // 系统长按菜单接管时会发 pointercancel；此时手指仍按在链接上，
+  // 不要在这里取消计时器，否则预览永远抢不过浏览器原生长按。
+
+  document.addEventListener('touchstart', function (event) {
+    lastTouchTime = Date.now();
+    suppressClickLink = null;
+    if (!event.touches || event.touches.length !== 1) {
+      clearLongPress();
+      return;
+    }
+    var touch = event.touches[0];
+    cancelShowTimer();
+    cancelCloseTimer();
+    startLongPress(closestLink(event.target), touch.clientX, touch.clientY);
+  }, { passive: true });
+
+  document.addEventListener('touchmove', function (event) {
+    if (!event.touches || !event.touches.length) return;
+    var touch = event.touches[0];
+    moveLongPress(touch.clientX, touch.clientY);
+  }, { passive: true });
+
+  document.addEventListener('touchend', clearLongPress);
+  // 原生菜单弹出时也会触发 touchcancel，同样不能在这里取消预览。
 
   document.addEventListener('contextmenu', function (event) {
     if (Date.now() - lastTouchTime > 1500) return;
     var link = closestLink(event.target);
-    if (link && isPreviewableLink(link)) event.preventDefault();
+    if (link && isPreviewableLink(link)) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+    }
   });
 
   document.addEventListener('click', function (event) {
-    if (!suppressClickLink || Date.now() > suppressClickUntil) return;
+    if (!suppressClickLink) return;
     var link = closestLink(event.target);
     if (link === suppressClickLink) {
       event.preventDefault();
       event.stopPropagation();
-      suppressClickLink = null;
     }
+    suppressClickLink = null;
   }, true);
 
   document.addEventListener('pointerdown', function (event) {
