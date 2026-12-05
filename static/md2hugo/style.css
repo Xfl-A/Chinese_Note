@@ -485,3 +485,92 @@ a:focus-visible {
   .content-wrap { max-width: none; padding: 0; }
   .content .heading-collapsed { display: revert !important; }
 }
+
+
+/* ---------- 链接预览 ---------- */
+.link-preview {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  max-width: calc(100vw - 24px);
+  max-height: min(60vh, 480px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  line-height: 1.7;
+}
+.link-preview[hidden] { display: none; }
+.link-preview-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--sidebar-bg);
+}
+.link-preview-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-preview-title:hover { text-decoration: underline; }
+.link-preview-close {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.link-preview-close:hover { background: var(--hover); color: var(--fg); }
+.link-preview-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.link-preview-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px 16px 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.link-preview-body > :first-child { margin-top: 0; }
+.link-preview-body > :last-child { margin-bottom: 0; }
+.link-preview-body h1 { font-size: 1.4em; }
+.link-preview-body h2 { font-size: 1.25em; }
+.link-preview-body h3 { font-size: 1.1em; }
+.link-preview-body h4,
+.link-preview-body h5,
+.link-preview-body h6 { font-size: 1em; }
+.link-preview-body pre { max-width: 100%; }
+.link-preview-note { margin: 0; color: var(--muted); }
+.link-preview.is-touch {
+  top: auto;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+  width: auto;
+  max-height: 60vh;
+}
+@media (hover: none) {
+  .content a { -webkit-touch-callout: none; }
+}
+@media print {
+  .link-preview { display: none !important; }
+}
