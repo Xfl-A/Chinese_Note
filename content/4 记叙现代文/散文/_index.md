@@ -20,7 +20,7 @@ url: "/4 记叙现代文/散文/"
 </tr>
 </thead><tbody>
 <tr>
-<td colspan="1" rowspan="2" style="vertical-align: middle;">写人叙事散文</td>
+<td style="vertical-align: middle;" colspan="1" rowspan="2">写人叙事散文</td>
 <td style="vertical-align: middle;">偏重于写人的散文</td>
 <td style="vertical-align: middle;">从一件事或多件事中抓住人物的性格特征，多侧面表现人物形象</td>
 <td style="vertical-align: middle;">正面描写和侧面描写相结合、对比、烘托、详略结合、点面结合</td>
@@ -31,7 +31,7 @@ url: "/4 记叙现代文/散文/"
 <td style="vertical-align: middle;">渲染、烘托、对比、悬念等</td>
 </tr>
 <tr>
-<td style="vertical-align: middle;" colspan="1" rowspan="2">写景状物散文</td>
+<td colspan="1" rowspan="2" style="vertical-align: middle;">写景状物散文</td>
 <td style="vertical-align: middle;">偏重于写景的散文</td>
 <td style="vertical-align: middle;">抓住景物特征抒发作者对现实生活的感受、激情和意愿</td>
 <td style="vertical-align: middle;">借景抒情、寓情于景；移步换景、定点写景；修辞；多感官；动静结合等</td>
